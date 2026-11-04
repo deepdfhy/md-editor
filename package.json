@@ -1,6 +1,6 @@
 {
   "name": "md-editor",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "private": true,
   "description": "基于 Electron + Vue3 的 Markdown 编辑器，4 列布局，面向代码笔记",
   "main": "electron/main.js",
@@ -31,6 +31,7 @@
     "markdown-it": "^14.1.0",
     "minisearch": "^7.1.0",
     "prismjs": "^1.30.0",
+    "prosemirror-state": "^1.4.4",
     "vue": "^3.4.38"
   },
   "devDependencies": {

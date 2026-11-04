@@ -7,6 +7,7 @@ import '@toast-ui/editor/dist/theme/toastui-editor-dark.css'
 import codeSyntaxHighlight from '@toast-ui/editor-plugin-code-syntax-highlight'
 import '@toast-ui/editor-plugin-code-syntax-highlight/dist/toastui-editor-plugin-code-syntax-highlight.css'
 import Prism from '../utils/prism.js' // 统一语言注册 + 语言名兼容层（查看器共用同一份）
+import { createPasteCodePlugin } from '../utils/pasteCodePlugin.js'
 import { renderPreview, toDisplayMarkdown, toStorageMarkdown, toFileUrl, joinPath, customHtmlSanitizer } from '../utils/markdown.js'
 
 const props = defineProps({
@@ -129,7 +130,13 @@ onMounted(() => {
     // 放行 file: 协议，否则代码模式的内置预览会清掉本地图片的 src
     customHTMLSanitizer: customHtmlSanitizer,
     // 按语言高亮代码块（所见即所得 + 内置预览）
-    plugins: [[codeSyntaxHighlight, { highlighter: Prism }]],
+    plugins: [
+      [codeSyntaxHighlight, { highlighter: Prism }],
+      // 粘贴增强：多行纯文本 → 识别为代码块（不折行、不拆段），见 pasteCodePlugin.js
+      // 注意：顶层插件必须是「函数」，Toast UI 会执行 plugin(context) 取返回值；
+      // 返回值里的 wysiwygPlugins 元素是「返回 ProseMirror Plugin 的函数」。
+      (context) => ({ wysiwygPlugins: [() => createPasteCodePlugin()] })
+    ],
     hooks: {
       addImageBlobHook: async (blob, callback) => {
         try {
