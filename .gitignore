@@ -28,6 +28,7 @@ scripts/pw-deep-search.js
 scripts/pw-toc-nav.js
 scripts/pw-paste-diag.js
 scripts/pw-err-diag.js
+scripts/pw-no-path.js
 
 # 编辑器 / 系统
 .vscode/
