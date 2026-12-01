@@ -22,8 +22,14 @@ const files = ref([])
 const deepFiles = ref([]) // 选中目录下所有子目录的文件（递归，搜索展示子目录命中用）
 const searchQuery = ref('')
 const col1W = ref(240)
-const col2W = ref(240) // 第2列默认宽度（约为之前弹性宽度的 2/3），可拖拽调节
+const col2W = ref(240) // 第2列「基准」宽度（约为之前弹性宽度的 2/3），可拖拽调节
 const col4W = ref(260)
+// 窗口最大化 / 全屏（F11）时，第 2 列显示宽度 +50%；基准值不变，退出后自动还原
+const wideMode = ref(false)
+const COL2_WIDE_SCALE = 1.5
+const col2DisplayW = computed(() =>
+  wideMode.value ? Math.round(col2W.value * COL2_WIDE_SCALE) : col2W.value
+)
 const editorRef = ref(null)
 
 // ---------- 主题（浅色 / 深色） ----------
@@ -847,6 +853,17 @@ onMounted(() => {
     else if (action === 'check-update') checkUpdate(true)
     else if (action === 'find') editorRef.value?.openSearch()
   })
+  // 最大化 / 全屏状态 → 第 2 列加宽 50%（先主动查一次，再订阅变化）
+  if (fs.getWinState) {
+    fs.getWinState().then((s) => {
+      if (s) wideMode.value = !!(s.maximized || s.fullscreen)
+    }).catch(() => {})
+  }
+  if (fs.onWinState) {
+    fs.onWinState((s) => {
+      if (s) wideMode.value = !!(s.maximized || s.fullscreen)
+    })
+  }
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('click', closeSwitchMenu)
   window.addEventListener('pagehide', flushNow)
@@ -895,12 +912,14 @@ function clamp(v, min, max) {
 function startResize(side, e) {
   resizing = side
   const startX = e.clientX
-  const startW = side === 'left' ? col1W.value : side === 'mid' ? col2W.value : col4W.value
+  // 全屏时第 2 列是「基准 × 1.5」显示的，拖动量要除以倍数才能回到基准值
+  const k = side === 'mid' && wideMode.value ? COL2_WIDE_SCALE : 1
+  const startW = side === 'left' ? col1W.value : side === 'mid' ? col2DisplayW.value : col4W.value
   const move = (ev) => {
     if (!resizing) return
     const dx = ev.clientX - startX
     if (side === 'left') col1W.value = clamp(startW + dx, 160, 480)
-    else if (side === 'mid') col2W.value = clamp(startW + dx, 160, 520)
+    else if (side === 'mid') col2W.value = clamp((startW + dx) / k, 160, 520)
     else col4W.value = clamp(startW - dx, 160, 480)
   }
   const up = () => {
@@ -1000,7 +1019,7 @@ function startResize(side, e) {
 
       <div class="resizer" @mousedown="startResize('left', $event)"></div>
 
-      <div class="col col2" :style="{ width: col2W + 'px' }">
+      <div class="col col2" :style="{ width: col2DisplayW + 'px' }">
         <FileList
           :items="displayItems"
           :query="searchQuery"

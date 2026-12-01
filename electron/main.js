@@ -359,6 +359,12 @@ ipcMain.handle('getAppInfo', () => ({
   repo: currentRepo(),
   packaged: app.isPackaged
 }))
+// 窗口是否最大化 / 全屏：渲染进程用它决定要不要加宽第 2 列（全屏 +50%）
+ipcMain.handle('getWinState', (e) => {
+  const w = BrowserWindow.fromWebContents(e.sender)
+  if (!w || w.isDestroyed()) return { maximized: false, fullscreen: false }
+  return { maximized: w.isMaximized(), fullscreen: w.isFullScreen() }
+})
 ipcMain.handle('checkUpdate', async () => {
   const repo = currentRepo()
   const r = await checkUpdate(app.getVersion(), repo)
@@ -490,6 +496,19 @@ function createWindow() {
       nodeIntegration: false
     }
   })
+
+  // 最大化 / 全屏状态变化 → 通知渲染进程（改列宽用）
+  const sendWinState = () => {
+    if (win.isDestroyed()) return
+    win.webContents.send('win-state', {
+      maximized: win.isMaximized(),
+      fullscreen: win.isFullScreen()
+    })
+  }
+  win.on('maximize', sendWinState)
+  win.on('unmaximize', sendWinState)
+  win.on('enter-full-screen', sendWinState)
+  win.on('leave-full-screen', sendWinState)
 
   if (process.env.DEV === '1') {
     win.loadURL('http://localhost:5173')

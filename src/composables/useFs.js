@@ -32,6 +32,8 @@ export function useFs() {
     watchDir: (dir) => window.md.watchDir(dir),
     unwatchDir: () => window.md.unwatchDir(),
     onDirChanged: (cb) => window.md.onDirChanged(cb),
-    onMenu: (cb) => window.md.onMenu(cb)
+    onMenu: (cb) => window.md.onMenu(cb),
+    getWinState: () => window.md.getWinState(),
+    onWinState: (cb) => window.md.onWinState(cb)
   }
 }

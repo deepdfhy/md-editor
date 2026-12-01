@@ -29,6 +29,7 @@ scripts/pw-toc-nav.js
 scripts/pw-paste-diag.js
 scripts/pw-err-diag.js
 scripts/pw-no-path.js
+scripts/pw-col2-wide.js
 
 # 编辑器 / 系统
 .vscode/

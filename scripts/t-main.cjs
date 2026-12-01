@@ -58,6 +58,7 @@ fs.writeFileSync(
 // ---------- 假 electron ----------
 const handlers = {}
 let openedExternal = ''
+let fakeWin = null // getWinState 用的假窗口，测试时按需赋值
 const fakeElectron = {
   app: {
     getPath: () => USERDATA,
@@ -75,6 +76,10 @@ const fakeElectron = {
   BrowserWindow: class {
     constructor() {
       throw new Error('测试中不应创建窗口')
+    }
+    // getWinState 用它把 sender 换算成窗口；默认无窗口
+    static fromWebContents() {
+      return fakeWin
     }
   },
   dialog: {},
@@ -123,7 +128,8 @@ const names = (tree) => tree.children.map((c) => c.name).sort()
     'saveAttachment',
     'getAppInfo',
     'checkUpdate',
-    'openExternal'
+    'openExternal',
+    'getWinState'
   ]
   const missing = need.filter((c) => typeof handlers[c] !== 'function')
   eq(missing, [], '全部 IPC 通道已注册')
@@ -142,6 +148,19 @@ const names = (tree) => tree.children.map((c) => c.name).sort()
   const upd = await call('checkUpdate')
   eq(upd.ok, false, '没配仓库 → checkUpdate 明确失败而不是抛异常')
   eq(typeof upd.error, 'string', '失败时带 error 文案')
+
+  console.log('\n[1c] getWinState：窗口最大化 / 全屏状态（第 2 列加宽用）')
+  fakeWin = null
+  const ws0 = await call('getWinState')
+  eq(ws0, { maximized: false, fullscreen: false }, '取不到窗口时兜底返回 false/false')
+  fakeWin = { isDestroyed: () => false, isMaximized: () => true, isFullScreen: () => false }
+  eq((await call('getWinState')).maximized, true, '最大化窗口 → maximized=true')
+  eq((await call('getWinState')).fullscreen, false, '未全屏 → fullscreen=false')
+  fakeWin = { isDestroyed: () => false, isMaximized: () => false, isFullScreen: () => true }
+  eq((await call('getWinState')).fullscreen, true, 'F11 全屏 → fullscreen=true')
+  fakeWin = { isDestroyed: () => true, isMaximized: () => true, isFullScreen: () => true }
+  eq((await call('getWinState')).maximized, false, '窗口已销毁 → 不读状态，兜底 false')
+  fakeWin = null
 
   console.log('\n[2] getConfig：老配置没有 ignore 字段 → 自动落默认规则')
   const cfg = await call('getConfig')

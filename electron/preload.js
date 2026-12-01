@@ -35,5 +35,8 @@ contextBridge.exposeInMainWorld('md', {
   unwatchDir: () => ipcRenderer.send('unwatchDir'),
   onDirChanged: (cb) => ipcRenderer.on('dir-changed', (_e, dir) => cb(dir)),
   // 应用菜单点击 → 通知渲染进程执行对应动作（open-folder / save）
-  onMenu: (cb) => ipcRenderer.on('menu', (_e, action) => cb(action))
+  onMenu: (cb) => ipcRenderer.on('menu', (_e, action) => cb(action)),
+  // 窗口最大化 / 全屏状态（全屏时第 2 列加宽 50%）
+  getWinState: () => ipcRenderer.invoke('getWinState'),
+  onWinState: (cb) => ipcRenderer.on('win-state', (_e, state) => cb(state))
 })
