@@ -113,6 +113,7 @@ const names = (tree) => tree.children.map((c) => c.name).sort()
     'writeFile',
     'createDir',
     'createDoc',
+    'renameNote',
     'getConfig',
     'setConfig',
     'getDefaults',
@@ -217,6 +218,34 @@ const names = (tree) => tree.children.map((c) => c.name).sort()
   console.log('\n[7] 读文件 / 不存在目录的容错')
   eq(await call('readFile', path.join(NOTES, 'a.md')), '# t\n', 'readFile 正常')
   eq((await call('readTree', path.join(BASE, '__nope__'))).children, [], '不存在目录 → 空树')
+
+  console.log('\n[8] renameNote：同目录改名 / 补扩展名 / 聚合页 / 冲突与非法字符')
+  const aPath = path.join(NOTES, 'a.md')
+  const renamed = await call('renameNote', aPath, '新建课')
+  eq(renamed, path.join(NOTES, '新建课.md'), '没写扩展名 → 自动补 .md')
+  eq(fs.existsSync(path.join(NOTES, '新建课.md')), true, '新文件已存在')
+  eq(fs.existsSync(aPath), false, '旧文件已消失')
+  eq(await call('renameNote', path.join(NOTES, '新建课.md'), '新建课.md'), path.join(NOTES, '新建课.md'), '名字没变化 → 原样返回')
+  const navp = path.join(NOTES, '导航.nav.md')
+  fs.writeFileSync(navp, '# nav\n', 'utf-8')
+  eq(await call('renameNote', navp, '新导航'), path.join(NOTES, '新导航.nav.md'), '聚合页保住 .nav.md 后缀')
+  fs.writeFileSync(path.join(NOTES, 'other.md'), '# o\n', 'utf-8')
+  let conflict = ''
+  try {
+    await call('renameNote', path.join(NOTES, 'other.md'), '新建课')
+  } catch (e) {
+    conflict = e.message
+  }
+  eq(/已存在/.test(conflict), true, '目标同名 → 报错不覆盖')
+  eq(fs.readFileSync(path.join(NOTES, 'other.md'), 'utf-8'), '# o\n', '冲突时原文件保持不动')
+  eq(await call('renameNote', path.join(NOTES, 'other.md'), 'a/b:c*?d'), path.join(NOTES, 'a_b_c__d.md'), '非法字符替换为下划线')
+  let empty = ''
+  try {
+    await call('renameNote', path.join(NOTES, 'a_b_c__d.md'), '   ')
+  } catch (e) {
+    empty = e.message
+  }
+  eq(/不能为空/.test(empty), true, '空名称 → 报错')
 
   try {
     fs.rmSync(BASE, { recursive: true, force: true })

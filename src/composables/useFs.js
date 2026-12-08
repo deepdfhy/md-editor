@@ -10,6 +10,7 @@ export function useFs() {
     writeFile: (p, content) => window.md.writeFile(p, content),
     createDir: (dir, name) => window.md.createDir(dir, name),
     createDoc: (dir, name) => window.md.createDoc(dir, name),
+    renameNote: (filePath, name) => window.md.renameNote(filePath, name),
     createNavDoc: (dir, name) => window.md.createNavDoc(dir, name),
     saveAttachment: (arg) => window.md.saveAttachment(arg),
     archiveNote: (filePath, root) => window.md.archiveNote(filePath, root),

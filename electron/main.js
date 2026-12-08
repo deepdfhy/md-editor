@@ -80,6 +80,33 @@ ipcMain.handle('createDoc', async (_e, dir, name) => {
   return p
 })
 
+// 重命名（同目录内改文件名）。规则：
+//  - 非法字符替换成下划线；空名报错
+//  - 没写扩展名时沿用原扩展名（笔记 .md / 图片 .png 等）
+//  - 聚合页 .nav.md 会保住 .nav 部分，不会退化成普通 .md
+//  - 目标已存在 / 与原路径相同 分别报错与直接返回
+ipcMain.handle('renameNote', async (_e, filePath, rawName) => {
+  const dir = path.dirname(filePath)
+  const oldExt = path.extname(filePath)
+  const isNav = /\.nav\.md$/i.test(filePath)
+  let name = String(rawName == null ? '' : rawName)
+    .replace(/[\\/:*?"<>|]/g, '_')
+    .trim()
+  if (!name) throw new Error('名称不能为空')
+  if (isNav) {
+    if (!/\.nav\.md$/i.test(name)) {
+      name = name.replace(/\.(md|markdown|mdx)$/i, '') + '.nav.md'
+    }
+  } else if (!/\.[^./\\]+$/.test(name)) {
+    name = name + (oldExt || '.md')
+  }
+  const target = path.join(dir, name)
+  if (path.resolve(target) === path.resolve(filePath)) return filePath
+  if (fs.existsSync(target)) throw new Error('同目录下已存在同名文件：' + name)
+  await fs.promises.rename(filePath, target)
+  return target
+})
+
 // 新建聚合页：文件名固定 <名字>.nav.md，打开后是「目录内笔记卡片汇总」视图
 ipcMain.handle('createNavDoc', async (_e, dir, name) => {
   const base = String(name || '')

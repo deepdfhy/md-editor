@@ -398,6 +398,12 @@ function baseName(p) {
   const i = Math.max(String(p).lastIndexOf('/'), String(p).lastIndexOf('\\'))
   return i >= 0 ? p.slice(i + 1) : p
 }
+// 取扩展名（不带点、小写），与 electron/fsscan.js 的 extOf 同口径
+function baseExt(p) {
+  const n = baseName(p)
+  const i = n.lastIndexOf('.')
+  return i <= 0 ? '' : n.slice(i + 1).toLowerCase()
+}
 
 async function openFile(f, { pinned = false } = {}) {
   const p = f.path
@@ -689,6 +695,53 @@ async function handleRemove(item) {
   }
   removeTabsByPath(item.path)
   await refreshAfterOps()
+}
+
+// 重命名：同目录改名。已打开该文件的标签页要一起迁移 path，
+// 否则保存/脏标记会写回旧路径（旧路径已不存在）。
+async function handleRename({ item, name }) {
+  if (!item) return
+  // 正在编辑这篇且还没落盘 → 先写盘，避免改名后自动保存又创建出旧文件
+  await flushSave(item.path)
+  let newPath = ''
+  try {
+    newPath = await fs.renameNote(item.path, name)
+  } catch (e) {
+    window.alert('重命名失败：' + ((e && e.message) || e))
+    return
+  }
+  if (newPath && newPath !== item.path) {
+    moveTabPath(item.path, newPath)
+    // 聚合页置顶记录里存的是旧路径，一并换掉
+    const pi = pins.value.indexOf(item.path)
+    if (pi >= 0) {
+      pins.value.splice(pi, 1, newPath)
+      await saveConfig()
+    }
+    showToast('已重命名为「' + baseName(newPath) + '」')
+  } else {
+    showToast('名称没有变化')
+  }
+  await refreshAfterOps()
+}
+
+// 把某个已打开标签的 path 从 from 换成 to（内容与脏标记基准一起搬）
+function moveTabPath(from, to) {
+  const t = tabs.value.find((x) => x.path === from)
+  if (!t || !to || from === to) return
+  t.path = to
+  t.name = baseName(to)
+  t.ext = baseExt(to)
+  t.isNav = /\.nav\.md$/i.test(to)
+  if (contents[from] !== undefined) {
+    contents[to] = contents[from]
+    delete contents[from]
+  }
+  if (savedMap[from] !== undefined) {
+    savedMap[to] = savedMap[from]
+    delete savedMap[from]
+  }
+  if (activePath.value === from) activePath.value = to
 }
 
 async function openRecycle() {
@@ -1032,6 +1085,7 @@ function startResize(side, e) {
           @open-pinned="(f) => openFile(f, { pinned: true })"
           @archive="handleArchive"
           @remove="handleRemove"
+          @rename="handleRename"
           @open-recycle="openRecycle"
           @copy-path="handleCopyPath"
           @copy-dir="handleCopyDir"

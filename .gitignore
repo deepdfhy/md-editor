@@ -30,6 +30,7 @@ scripts/pw-paste-diag.js
 scripts/pw-err-diag.js
 scripts/pw-no-path.js
 scripts/pw-col2-wide.js
+scripts/pw-rename.js
 
 # 编辑器 / 系统
 .vscode/

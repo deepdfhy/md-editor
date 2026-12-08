@@ -1,5 +1,5 @@
 <script setup>
-import { reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -15,6 +15,7 @@ const emit = defineEmits([
   'open-pinned',
   'archive',
   'remove',
+  'rename',
   'open-recycle',
   'copy-path',
   'copy-dir',
@@ -23,6 +24,9 @@ const emit = defineEmits([
 ])
 
 const menu = reactive({ show: false, x: 0, y: 0, item: null })
+// 重命名弹窗（应用内自绘：打包后的 Electron 里 window.prompt 不可靠）
+const renameDlg = reactive({ show: false, item: null, name: '' })
+const renameInput = ref(null)
 
 // 右键菜单项按类型显示：只有笔记能导出 PDF，只有聚合页能置顶
 const isNote = computed(() => menu.item && menu.item.kind === 'note')
@@ -45,6 +49,34 @@ function doArchive() {
 function doRemove() {
   if (menu.item) emit('remove', menu.item)
   closeMenu()
+}
+function doRename() {
+  const it = menu.item
+  if (!it) return
+  // 输入框里预填「不含扩展名的名字」，用户改完不用管扩展名
+  let base = it.name || ''
+  if (it.isNav) base = base.replace(/\.nav\.md$/i, '')
+  else base = base.replace(/\.[^.]+$/, '')
+  renameDlg.item = it
+  renameDlg.name = base
+  renameDlg.show = true
+  closeMenu()
+  nextTick(() => {
+    const el = renameInput.value
+    if (el) {
+      el.focus()
+      el.select()
+    }
+  })
+}
+function confirmRename() {
+  const name = renameDlg.name.trim()
+  if (!name || !renameDlg.item) return
+  emit('rename', { item: renameDlg.item, name })
+  renameDlg.show = false
+}
+function cancelRename() {
+  renameDlg.show = false
 }
 function doCopyPath() {
   if (menu.item) emit('copy-path', menu.item)
@@ -160,6 +192,7 @@ onBeforeUnmount(() => window.removeEventListener('click', onWinClick))
         </div>
         <div class="ctx-sep"></div>
       </template>
+      <div class="ctx-item" @click.stop="doRename">重命名</div>
       <template v-if="isNote">
         <div class="ctx-item" @click.stop="doArchive">归档笔记</div>
         <div class="ctx-item" @click.stop="doRemove">删除笔记</div>
@@ -175,6 +208,29 @@ onBeforeUnmount(() => window.removeEventListener('click', onWinClick))
         <div class="ctx-sep"></div>
         <div class="ctx-item" @click.stop="doExportPdf">导出 PDF</div>
       </template>
+    </div>
+
+    <!-- 重命名弹窗 -->
+    <div v-if="renameDlg.show" class="modal-mask" @click.self="cancelRename">
+      <div class="modal">
+        <div class="modal-title">重命名</div>
+        <div class="modal-hint" :title="renameDlg.item && renameDlg.item.path">
+          位置：{{ renameDlg.item && renameDlg.item.path }}
+        </div>
+        <input
+          ref="renameInput"
+          class="modal-input"
+          v-model="renameDlg.name"
+          placeholder="请输入新名称（扩展名可省略）"
+          @keyup.enter="confirmRename"
+          @keyup.esc="cancelRename"
+        />
+        <div class="modal-hint dim">只在原目录内改名，文件位置不变。</div>
+        <div class="modal-actions">
+          <button class="modal-btn" @click="cancelRename">取消</button>
+          <button class="modal-btn primary" @click="confirmRename">确定</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('md', {
   writeFile: (p, content) => ipcRenderer.invoke('writeFile', p, content),
   createDir: (dir, name) => ipcRenderer.invoke('createDir', dir, name),
   createDoc: (dir, name) => ipcRenderer.invoke('createDoc', dir, name),
+  renameNote: (filePath, name) => ipcRenderer.invoke('renameNote', filePath, name),
   createNavDoc: (dir, name) => ipcRenderer.invoke('createNavDoc', dir, name),
   saveAttachment: (arg) => ipcRenderer.invoke('saveAttachment', arg),
   archiveNote: (filePath, root) => ipcRenderer.invoke('archiveNote', filePath, root),
