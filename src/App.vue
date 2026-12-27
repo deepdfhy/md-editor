@@ -826,6 +826,15 @@ async function handleCopyDir(item) {
     window.alert('复制失败：' + (e && e.message))
   }
 }
+// 复制文件本身到系统剪贴板：之后在资源管理器等地方 Ctrl+V 就是粘贴这个文件
+async function handleCopyFile(item) {
+  try {
+    await fs.copyFileToClipboard(item.path)
+    showToast('已复制文件，去目标位置 Ctrl+V 粘贴')
+  } catch (e) {
+    window.alert('复制文件失败：' + ((e && e.message) || e))
+  }
+}
 async function handleCopyViewerText(text) {
   try {
     await fs.copyText(text)
@@ -1087,6 +1096,7 @@ function startResize(side, e) {
           @remove="handleRemove"
           @rename="handleRename"
           @open-recycle="openRecycle"
+          @copy-file="handleCopyFile"
           @copy-path="handleCopyPath"
           @copy-dir="handleCopyDir"
           @export-pdf="handleExportPdf"

@@ -247,6 +247,34 @@ ipcMain.handle('copyText', (_e, text) => {
   return true
 })
 
+// ---------- 复制文件到系统剪贴板（右键「复制文件」） ----------
+// Electron 的 clipboard API 写不了 Windows 的 CF_HDROP（文件列表格式），
+// 这里借 PowerShell 的 System.Windows.Forms.Clipboard.SetFileDropList 写入，
+// 之后在资源管理器或其它程序里 Ctrl+V 就是粘贴这个文件。
+// 文件路径通过环境变量 MD_COPY_FILE 传，命令行里不拼接路径 → 中文/空格/引号无需转义，
+// 也不用 -EncodedCommand（明文脚本不容易被杀软误判）。
+ipcMain.handle('copyFileToClipboard', async (_e, filePath) => {
+  const p = String(filePath || '')
+  if (!p || !fs.existsSync(p)) throw new Error('文件不存在：' + p)
+  const script =
+    'Add-Type -AssemblyName System.Windows.Forms;' +
+    '$c = New-Object System.Collections.Specialized.StringCollection;' +
+    '[void]$c.Add($env:MD_COPY_FILE);' +
+    '[System.Windows.Forms.Clipboard]::SetFileDropList($c)'
+  await new Promise((resolve, reject) => {
+    require('child_process').execFile(
+      'powershell.exe',
+      ['-NoProfile', '-STA', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
+      { windowsHide: true, timeout: 15000, env: { ...process.env, MD_COPY_FILE: p } },
+      (err, _stdout, stderr) => {
+        if (err) reject(new Error(String(stderr || '').trim() || (err && err.message) || '复制失败'))
+        else resolve()
+      }
+    )
+  })
+  return true
+})
+
 // ---------- 导出 PDF ----------
 // 渲染进程把「已渲染 + 内联样式（含代码高亮）」的完整 HTML 传进来，
 // 这里用隐藏窗口加载后 printToPDF，保持样式与代码高亮。

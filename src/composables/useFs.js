@@ -20,6 +20,7 @@ export function useFs() {
     purgeNote: (root, id) => window.md.purgeNote(root, id),
     emptyRecycle: (root) => window.md.emptyRecycle(root),
     copyText: (text) => window.md.copyText(text),
+    copyFileToClipboard: (filePath) => window.md.copyFileToClipboard(filePath),
     exportPdf: (arg) => window.md.exportPdf(arg),
     readImage: (p) => window.md.readImage(p),
     getConfig: () => window.md.getConfig(),

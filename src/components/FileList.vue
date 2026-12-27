@@ -17,6 +17,7 @@ const emit = defineEmits([
   'remove',
   'rename',
   'open-recycle',
+  'copy-file',
   'copy-path',
   'copy-dir',
   'export-pdf',
@@ -80,6 +81,10 @@ function cancelRename() {
 }
 function doCopyPath() {
   if (menu.item) emit('copy-path', menu.item)
+  closeMenu()
+}
+function doCopyFile() {
+  if (menu.item) emit('copy-file', menu.item)
   closeMenu()
 }
 function doCopyDir() {
@@ -202,6 +207,7 @@ onBeforeUnmount(() => window.removeEventListener('click', onWinClick))
         <div class="ctx-item" @click.stop="doRemove">删除文件</div>
         <div class="ctx-sep"></div>
       </template>
+      <div class="ctx-item" @click.stop="doCopyFile">复制文件</div>
       <div class="ctx-item" @click.stop="doCopyPath">复制文件路径</div>
       <div class="ctx-item" @click.stop="doCopyDir">复制所在目录路径</div>
       <template v-if="isNote">

@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('md', {
   purgeNote: (root, id) => ipcRenderer.invoke('purgeNote', root, id),
   emptyRecycle: (root) => ipcRenderer.invoke('emptyRecycle', root),
   copyText: (text) => ipcRenderer.invoke('copyText', text),
+  copyFileToClipboard: (filePath) => ipcRenderer.invoke('copyFileToClipboard', filePath),
   exportPdf: (arg) => ipcRenderer.invoke('exportPdf', arg),
   readImage: (p) => ipcRenderer.invoke('readImage', p),
   getConfig: () => ipcRenderer.invoke('getConfig'),

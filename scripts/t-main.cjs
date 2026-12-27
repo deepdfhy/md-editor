@@ -92,9 +92,19 @@ const fakeElectron = {
   },
   Menu: { buildFromTemplate: () => ({}), setApplicationMenu: () => {} }
 }
+// copyFileToClipboard 会 require('child_process').execFile 调 powershell，这里换成假的记录调用
+let execCalls = []
+let execErr = null
+const fakeChildProcess = {
+  execFile: (file, args, opts, cb) => {
+    execCalls.push({ file, args, opts })
+    if (typeof cb === 'function') cb(execErr)
+  }
+}
 const origLoad = Module._load
 Module._load = function (request, parent, isMain) {
   if (request === 'electron') return fakeElectron
+  if (request === 'child_process') return fakeChildProcess
   return origLoad.apply(this, arguments)
 }
 
@@ -118,6 +128,7 @@ const names = (tree) => tree.children.map((c) => c.name).sort()
     'setConfig',
     'getDefaults',
     'copyText',
+    'copyFileToClipboard',
     'exportPdf',
     'readImage',
     'archiveNote',
@@ -246,6 +257,45 @@ const names = (tree) => tree.children.map((c) => c.name).sort()
     empty = e.message
   }
   eq(/不能为空/.test(empty), true, '空名称 → 报错')
+
+  console.log('\n[9] copyFileToClipboard：借 PowerShell 写系统剪贴板的文件列表')
+  const copyTarget = path.join(NOTES, 'a_b_c__d.md')
+  execCalls = []
+  execErr = null
+  await call('copyFileToClipboard', copyTarget)
+  eq(execCalls.length, 1, '拉起一次 powershell')
+  eq(execCalls[0].file, 'powershell.exe', '用 powershell.exe 执行')
+  eq(execCalls[0].args.includes('-STA'), true, '带 -STA（剪贴板 API 需要 STA 线程）')
+  const psScript = execCalls[0].args[execCalls[0].args.indexOf('-Command') + 1]
+  eq(psScript.includes('SetFileDropList'), true, '调用 Clipboard.SetFileDropList')
+  eq(execCalls[0].opts && execCalls[0].opts.windowsHide, true, '隐藏窗口执行，不闪黑框')
+  eq(execCalls[0].opts && execCalls[0].opts.env && execCalls[0].opts.env.MD_COPY_FILE, copyTarget, '路径通过环境变量 MD_COPY_FILE 传（无需转义）')
+  // 带单引号/中文的文件名：走环境变量原样传，不需要任何转义
+  const quoteFile = path.join(NOTES, "it's 中文.md")
+  fs.writeFileSync(quoteFile, '# q\n', 'utf-8')
+  execCalls = []
+  await call('copyFileToClipboard', quoteFile)
+  eq(execCalls[0].opts.env.MD_COPY_FILE, quoteFile, '带单引号/中文的路径原样传进环境变量')
+  // 不存在文件 → 直接报错，不拉起进程
+  execCalls = []
+  let noFile = ''
+  try {
+    await call('copyFileToClipboard', path.join(NOTES, '__nope__.md'))
+  } catch (e) {
+    noFile = e.message
+  }
+  eq(/文件不存在/.test(noFile), true, '不存在的文件 → 报错')
+  eq(execCalls.length, 0, '文件不存在时不拉起 powershell')
+  // PowerShell 自身失败 → 把错误信息透出
+  execErr = new Error('boom-from-ps')
+  let psFail = ''
+  try {
+    await call('copyFileToClipboard', copyTarget)
+  } catch (e) {
+    psFail = e.message
+  }
+  eq(/boom-from-ps/.test(psFail), true, 'PowerShell 失败 → 错误信息上抛')
+  execErr = null
 
   try {
     fs.rmSync(BASE, { recursive: true, force: true })
