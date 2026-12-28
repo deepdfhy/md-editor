@@ -1,0 +1,46 @@
+name: Backfill Release Notes
+
+# 用 CHANGELOG.md 回填已有 Release 的更新说明（同时保留原来的 Full Changelog 链接）。
+# 触发：
+#   - CHANGELOG / 生成脚本 / 本 workflow 变更并 push 到 main（自动回填全部）
+#   - 在 Actions 页面手动运行（可填一个 tag，只更新那一个 release）
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '只更新指定 tag（如 v0.1.20，留空=全部）'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths:
+      - 'CHANGELOG.md'
+      - 'scripts/release-notes.cjs'
+      - '.github/workflows/backfill-notes.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: 回填 Release 更新说明
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -n "$TAG" ]; then
+            node scripts/release-notes.cjs --update-all "$TAG"
+          else
+            node scripts/release-notes.cjs --update-all
+          fi

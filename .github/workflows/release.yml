@@ -34,6 +34,10 @@ jobs:
       - name: 打包安装包（electron-builder / NSIS）
         run: npx electron-builder --win nsis --publish never
 
+      - name: 生成更新说明（CHANGELOG → release-notes.md）
+        shell: bash
+        run: node scripts/release-notes.cjs "${{ github.ref_name }}" -o release-notes.md
+
       - name: 上传到 Release
         uses: softprops/action-gh-release@v2
         with:
@@ -41,9 +45,4 @@ jobs:
           draft: false
           overwrite: true
           generate_release_notes: true
-          body: |
-            下载下面的 `MD 编辑器 Setup x.y.z.exe` 双击安装即可（标准 Windows 安装包）。
-
-            - 首次安装可以自己选择安装目录
-            - 后续升级会自动识别上次的安装目录并原地覆盖，不会装出多个副本
-            - 升级时如果程序还在运行，安装器会提示是否强制关闭并继续
+          body_path: release-notes.md
