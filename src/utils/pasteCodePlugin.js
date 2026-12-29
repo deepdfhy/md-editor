@@ -9,10 +9,10 @@
 //    于是粘贴出来变成 ![xxx]()（图裂）。这里在解析前把 file: src 临时改写成
 //    普通字符不会被剥掉的占位符，解析后再还原成 file:/// 绝对路径。
 //
-// 3) 粘贴「被引用包裹的外部富文本」：不少网页/公众号复制的文字整段被 <blockquote>
-//    包住，直接粘贴会变成 `> 你好`。当剪贴板 HTML 唯一顶层块就是一个不含
-//    嵌套引用/代码/表格/列表的单层 blockquote，且纯文本本身没有 `>` 前缀时，
-//    把它展开成普通段落。
+// 3) 粘贴「被引用包裹的外部富文本」：不少网页/公众号/AI 聊天复制的文字整段（或多段）
+//    被 <blockquote> 包住，直接粘贴会变成 `> 你好`。这里把顶层那些「只包内容的」
+//    引用块（不含嵌套引用/代码/表格/列表）展开成普通段落；纯文本本身有 `>` 前缀时不动。
+//    同时：剪贴板是富文本 HTML 时，多行文本不再被误转成代码块（只有纯文本才转）。
 
 import { Plugin } from 'prosemirror-state'
 import { DOMParser as PMDOMParser, Slice, Fragment } from 'prosemirror-model'
@@ -76,9 +76,14 @@ function restoreNode(node) {
   return node
 }
 
-// ---------- 外部富文本整段被 <blockquote> 包裹 → 展开 ----------
-// 返回展开后的 HTML（字符串）或 null（不处理/不是这种结构）
-export function unwrapSingleOuterQuoteHtml(html) {
+// ---------- 外部富文本的「纯内容」引用块 → 展开 ----------
+// 不少网页/公众号/AI 聊天复制出来的文字，整段（或多段）被 <blockquote> 包住，
+// 直接粘贴会变成 `> 你好`。这里把顶层那些「只是包内容的引用块」展开掉：
+//   - 只看 html 的顶层节点；blockquote 里只有段落/行内内容（无嵌套引用、代码、表格、列表）
+//   - 顶层有多个 blockquote / 与普通段落并列时也照样展开（外部排版包裹的常见形态）
+// 真正的引用（里层还套了 blockquote，或含代码/表格/列表）保持原样。
+// 返回展开后的 HTML；没有可展开的块时返回 null。
+function flattenTopLevelQuotesHtml(html) {
   let div
   try {
     div = document.createElement('div')
@@ -87,22 +92,43 @@ export function unwrapSingleOuterQuoteHtml(html) {
     return null
   }
   if (!div) return null
-  const nodes = Array.from(div.childNodes).filter((n) => {
-    if (n.nodeType === 3) return n.textContent.trim() !== ''
-    if (n.nodeType === 1) return !/^(META|STYLE|LINK|TITLE|SCRIPT)$/i.test(n.tagName)
-    return false // 注释节点等忽略
+  const out = document.createElement('div')
+  let changed = false
+  Array.from(div.childNodes).forEach((node) => {
+    const isQuote =
+      node.nodeType === 1 &&
+      node.tagName === 'BLOCKQUOTE' &&
+      !node.querySelector('blockquote, pre, table, ul, ol')
+    if (!isQuote) {
+      out.appendChild(node.cloneNode(true))
+      return
+    }
+    changed = true
+    const inner = node.innerHTML.trim()
+    if (!inner) return
+    // 内部有块级子元素 → 原样提升；只有行内内容 → 包一层 <p>
+    const hasBlock = /<(p|div|h[1-6]|section|article)\b/i.test(inner)
+    if (hasBlock) {
+      Array.from(node.childNodes).forEach((c) => {
+        if (c.nodeType === 3 && !c.textContent.trim()) return
+        out.appendChild(c.cloneNode(true))
+      })
+    } else {
+      const p = document.createElement('p')
+      p.innerHTML = inner
+      out.appendChild(p)
+    }
   })
-  if (nodes.length !== 1) return null
-  const root = nodes[0]
-  if (root.nodeType !== 1 || root.tagName !== 'BLOCKQUOTE') return null
-  if (root.querySelector('blockquote, pre, table, ul, ol')) return null
-  const inner = root.innerHTML.trim()
-  if (!inner) return null
-  // 纯行内内容（没有块级标签）时补一层 <p>，避免解析成零散文本
-  if (!/<(p|div|h[1-6]|section|article|li)\b/i.test(inner)) {
-    return '<p>' + inner + '</p>'
-  }
-  return inner
+  if (!changed) return null
+  const res = out.innerHTML.trim()
+  return res || null
+}
+
+// 剪贴板 HTML 是否「富文本块级内容」：
+// 是 → 多行文本也不该被当成代码块（交给 Toast UI 的 HTML 解析，复制来的是什么段落就是什么段落）。
+// 否（html 为空，或只有 span/b/meta 这类行内/元信息）→ 保留「多行纯文本 = 代码块」的原有行为。
+function isRichHtml(html) {
+  return /<(p|div|h[1-6]|blockquote|table|ul|ol|li|section|article|pre|img)\b/i.test(String(html || ''))
 }
 
 function normalizePlain(s) {
@@ -157,11 +183,11 @@ export function createPasteCodePlugin() {
         // 若剪贴板带了真实的 <pre> 富文本（从带代码块的网页复制的），交给默认解析
         if (html && /<pre[\s>]/i.test(html)) return false
 
-        // 2) 外部富文本整段被单个 blockquote 包裹 → 展开成普通段落（避免平白多出 >）
+        // 2) 外部富文本里的「纯内容」引用块 → 展开成普通段落（避免平白多出 >）
         //    纯文本本身带 `>` 行前缀时不动（用户明确复制的是引用文本）
         if (html && !/^\s*>/m.test(plain)) {
-          const inner = unwrapSingleOuterQuoteHtml(html)
-          if (inner && insertHtmlSlice(view, inner, false)) {
+          const flat = flattenTopLevelQuotesHtml(html)
+          if (flat && insertHtmlSlice(view, flat, false)) {
             event.preventDefault()
             event.stopPropagation()
             return true
@@ -169,8 +195,11 @@ export function createPasteCodePlugin() {
         }
 
         // 3) 多行纯文本 → 代码块（原有逻辑）
+        //    但剪贴板是「富文本 HTML」（复制多段落文字等）时不做代码块转换，
+        //    交给 HTML 解析按段落粘贴（否则多行文字会被整段塞进代码块）。
         if (!plain) return false
         if (!looksLikeCode(plain)) return false
+        if (isRichHtml(html)) return false
 
         const { state } = view
         const schema = state.schema

@@ -38,6 +38,8 @@ scripts/pw-paste-src.js
 scripts/pw-plain.js
 scripts/pw-real-copy.js
 scripts/pw-empty-paste.js
+scripts/pw-multi.js
+scripts/pw-multi2.js
 
 # 编辑器 / 系统
 .vscode/
