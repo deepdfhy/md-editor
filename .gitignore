@@ -32,6 +32,12 @@ scripts/pw-no-path.js
 scripts/pw-col2-wide.js
 scripts/pw-rename.js
 scripts/pw-copyfile.js
+scripts/pw-paste-bug.js
+scripts/pw-paste-fix.js
+scripts/pw-paste-src.js
+scripts/pw-plain.js
+scripts/pw-real-copy.js
+scripts/pw-empty-paste.js
 
 # 编辑器 / 系统
 .vscode/
